@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>客服工单自动分流与回复 MVP</title>
+  <style>
+    :root { font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #172033; background: #f6f8fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: linear-gradient(135deg, #152848, #264c7f); color: white; padding: 28px 36px; }
+    header h1 { margin: 0 0 8px; font-size: 28px; }
+    header p { margin: 0; opacity: .86; }
+    main { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 22px; padding: 22px; }
+    .card { background: #fff; border: 1px solid #e6eaf0; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(24, 40, 72, .06); }
+    label { display: block; font-size: 13px; font-weight: 700; color: #3b475c; margin: 12px 0 6px; }
+    input, select, textarea { width: 100%; border: 1px solid #d7deea; border-radius: 10px; padding: 10px 12px; font: inherit; background: white; }
+    textarea { min-height: 110px; resize: vertical; }
+    button { border: 0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; background: #2457a7; color: white; }
+    button.secondary { background: #eef3fb; color: #2457a7; }
+    button.danger { background: #b83a3a; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { background: #f8fafc; border-radius: 12px; padding: 12px; border: 1px solid #e6eaf0; }
+    .stat b { display: block; font-size: 24px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #eef1f6; vertical-align: top; }
+    th { font-size: 12px; color: #69758a; text-transform: uppercase; letter-spacing: .04em; }
+    tr:hover { background: #f9fbff; }
+    .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 8px; font-size: 12px; font-weight: 700; background: #eef3fb; color: #2457a7; margin: 2px; }
+    .priority-urgent, .priority-high { background: #fff0f0; color: #b83a3a; }
+    .priority-medium { background: #fff8e5; color: #916200; }
+    .priority-low { background: #ecfbf0; color: #1d7a3b; }
+    .detail { white-space: pre-wrap; background: #f8fafc; border-radius: 12px; padding: 14px; border: 1px solid #e6eaf0; }
+    .muted { color: #6a7589; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 980px) { main, .split { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>客服工单自动分流与回复 MVP</h1>
+    <p>提交工单后，系统会自动识别分类、优先级、负责团队，并生成可人工审核的回复草稿。</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>新建工单</h2>
+      <form id="ticketForm">
+        <label>客户姓名</label>
+        <input name="customer_name" value="张先生" />
+        <label>客户邮箱</label>
+        <input name="customer_email" value="customer@example.com" />
+        <label>来源渠道</label>
+        <select name="channel">
+          <option value="web">网页</option>
+          <option value="email">邮件</option>
+          <option value="wechat">微信</option>
+          <option value="phone">电话</option>
+          <option value="api">API</option>
+        </select>
+        <label>标题</label>
+        <input name="title" value="付款后系统一直报错，无法登录" required />
+        <label>内容</label>
+        <textarea name="content" required>我刚刚付款升级套餐，但是登录后台一直显示 error，业务今天要用，请尽快处理。</textarea>
+        <label>人工优先级提示</label>
+        <select name="priority_hint">
+          <option value="">自动判断</option>
+          <option value="low">低</option>
+          <option value="medium">中</option>
+          <option value="high">高</option>
+          <option value="urgent">紧急</option>
+        </select>
+        <div class="row" style="margin-top:14px;">
+          <button type="submit">创建并自动处理</button>
+          <button type="button" class="secondary" onclick="loadTickets()">刷新列表</button>
+        </div>
+      </form>
+      <p id="formMsg" class="muted"></p>
+    </section>
+
+    <section>
+      <div class="stats" id="stats"></div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+          <h2 style="margin:0;">工单队列</h2>
+          <a href="/docs" target="_blank">打开 API 文档</a>
+        </div>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>标题</th><th>分类</th><th>优先级</th><th>分流</th><th>状态</th><th>置信度</th></tr>
+          </thead>
+          <tbody id="ticketRows"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:18px;" id="detailCard">
+        <h2>工单详情</h2>
+        <p class="muted">点击队列中的工单查看自动分流和回复草稿。</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById('ticketForm');
+    const formMsg = document.getElementById('formMsg');
+    const rows = document.getElementById('ticketRows');
+    const stats = document.getElementById('stats');
+    const detail = document.getElementById('detailCard');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(form).entries());
+      if (!data.priority_hint) delete data.priority_hint;
+      data.external_id = 'web-' + Date.now();
+      formMsg.textContent = '处理中...';
+      const res = await fetch('/api/tickets', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+      });
+      if (!res.ok) {
+        formMsg.textContent = '创建失败：' + await res.text();
+        return;
+      }
+      const ticket = await res.json();
+      formMsg.textContent = `已创建工单 #${ticket.id}，分流至 ${ticket.routed_team}`;
+      await loadTickets();
+      await showTicket(ticket.id);
+    });
+
+    async function loadTickets() {
+      const [ticketRes, metricsRes] = await Promise.all([fetch('/api/tickets'), fetch('/api/metrics')]);
+      const ticketData = await ticketRes.json();
+      const metrics = await metricsRes.json();
+      renderStats(metrics);
+      rows.innerHTML = ticketData.items.map(t => `
+        <tr onclick="showTicket(${t.id})">
+          <td>#${t.id}</td>
+          <td><b>${escapeHtml(t.title)}</b><br><span class="muted">${escapeHtml(t.customer_name)} · ${escapeHtml(t.channel)}</span></td>
+          <td><span class="pill">${escapeHtml(t.category)}</span></td>
+          <td><span class="pill priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span></td>
+          <td>${escapeHtml(t.routed_team)}<br><span class="muted">${escapeHtml(t.assignee || '')}</span></td>
+          <td><span class="pill">${escapeHtml(t.status)}</span></td>
+          <td>${Math.round(t.confidence * 100)}%</td>
+        </tr>`).join('');
+    }
+
+    function renderStats(m) {
+      stats.innerHTML = `
+        <div class="stat"><span class="muted">总工单</span><b>${m.total}</b></div>
+        <div class="stat"><span class="muted">待审核</span><b>${m.by_status.pending_review || 0}</b></div>
+        <div class="stat"><span class="muted">草稿就绪</span><b>${m.by_status.draft_ready || 0}</b></div>
+        <div class="stat"><span class="muted">已发送</span><b>${m.by_status.sent || 0}</b></div>`;
+    }
+
+    async function showTicket(id) {
+      const res = await fetch('/api/tickets/' + id);
+      const t = await res.json();
+      detail.innerHTML = `
+        <div class="row" style="justify-content:space-between;">
+          <h2>工单 #${t.id}</h2>
+          <div class="row">
+            <button class="secondary" onclick="reprocess(${t.id})">重新处理</button>
+            <button onclick="sendReply(${t.id})">标记已发送</button>
+          </div>
+        </div>
+        <div class="split">
+          <div>
+            <h3>客户原文</h3>
+            <div class="detail"><b>${escapeHtml(t.title)}</b>\n\n${escapeHtml(t.content)}</div>
+          </div>
+          <div>
+            <h3>Agent 判断</h3>
+            <p>
+              <span class="pill">分类：${escapeHtml(t.category)}</span>
+              <span class="pill">意图：${escapeHtml(t.intent)}</span>
+              <span class="pill priority-${escapeHtml(t.priority)}">优先级：${escapeHtml(t.priority)}</span>
+              <span class="pill">情绪：${escapeHtml(t.sentiment)}</span>
+            </p>
+            <p><b>分流团队：</b>${escapeHtml(t.routed_team)} / ${escapeHtml(t.assignee || '')}</p>
+            <p><b>SLA：</b>${t.sla_hours} 小时 · <b>置信度：</b>${Math.round(t.confidence * 100)}%</p>
+            <p>${t.tags.map(tag => `<span class="pill">${escapeHtml(tag)}</span>`).join('')}</p>
+          </div>
+        </div>
+        <h3>回复草稿</h3>
+        <textarea id="draftText" style="min-height:220px;">${escapeHtml(t.reply_draft || '')}</textarea>
+        <h3>处理事件</h3>
+        <div class="detail">${escapeHtml(JSON.stringify(t.events, null, 2))}</div>
+      `;
+    }
+
+    async function reprocess(id) {
+      await fetch(`/api/tickets/${id}/reprocess`, {method: 'POST'});
+      await loadTickets();
+      await showTicket(id);
+    }
+
+    async function sendReply(id) {
+      const finalReply = document.getElementById('draftText')?.value;
+      await fetch(`/api/tickets/${id}/reply/send`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({operator_name: 'Demo 坐席', final_reply: finalReply})
+      });
+      await loadTickets();
+      await showTicket(id);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+    }
+
+    loadTickets();
+  </script>
+</body>
+</html>

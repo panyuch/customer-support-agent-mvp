@@ -1,0 +1,14 @@
+services:
+  support-agent:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "sqlite:////app/data/support_agent.db"
+    volumes:
+      - support_agent_data:/app/data
+
+volumes:
+  support_agent_data:
