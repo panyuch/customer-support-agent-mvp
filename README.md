@@ -1,5 +1,13 @@
 # 客服工单自动分流与回复 MVP
 
+## 📸 项目截图
+
+| 管理后台 | API 文档 |
+|---------|---------|
+| ![管理后台](docs/screenshots/admin.png) | ![API文档](docs/screenshots/api-docs.png) |
+
+![终端运行](docs/screenshots/terminal.png)
+
 这是一个可直接运行的 Agent 客服工单 MVP：用户提交工单后，系统自动完成 **分类识别 -> 优先级判断 -> 团队分流 -> 回复草稿生成 -> 人工审核/发送**。
 
 默认使用规则分类器和模板回复，不需要任何大模型 API Key。你也可以把 `LLM_PROVIDER` 改成 `openai`，让系统优先调用 OpenAI Responses API 生成回复草稿；调用失败时会自动回退模板。
